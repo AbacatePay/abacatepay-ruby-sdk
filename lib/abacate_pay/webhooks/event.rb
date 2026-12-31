@@ -13,7 +13,7 @@ module AbacatePay
       def initialize(data)
         @type = data["event"] || data["type"]
         @data = data["data"]
-        @created_at = data["createdAt"] || data["created_at"]
+        @created_at = data["createdAt"] || data["created_at"] || data["timestamp"]
       end
     end
   end

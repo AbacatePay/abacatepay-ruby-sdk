@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `Webhooks.verify_standard!` and `Webhooks.construct_standard_event` for
+  Standard Webhooks deliveries (`webhook-id`, `webhook-timestamp` and
+  `webhook-signature`), the format of webhooks created from 2027-03-01 09:00
+  (Brasília). Webhooks created before that keep the legacy format, verified as
+  before.
+- `Event#created_at` reads the `timestamp` of a Standard Webhooks body.
+
 ## [1.2.2] - 2026-08-06
 
 Found by exercising all 39 public calls against the live sandbox.

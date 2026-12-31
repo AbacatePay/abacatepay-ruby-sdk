@@ -185,4 +185,78 @@ RSpec.describe AbacatePay::Webhooks do
       end.to raise_error(AbacatePay::Webhooks::SignatureError)
     end
   end
+
+  describe ".verify_standard!" do
+    let(:key) { "0123456789abcdef0123456789abcdef" }
+    let(:whsec) { "whsec_#{[key].pack("m0")}" }
+    let(:body) { '{"type":"checkout.completed","timestamp":"2027-03-01T12:00:00.000Z","data":{"id":"chk-1"}}' }
+    let(:timestamp) { Time.now.to_i.to_s }
+
+    def sign(key, timestamp, body)
+      "v1,#{[OpenSSL::HMAC.digest("SHA256", key, "log_1.#{timestamp}.#{body}")].pack("m0")}"
+    end
+
+    def verify(**overrides)
+      described_class.verify_standard!(
+        payload: body, id: "log_1", timestamp: timestamp, signature: sign(key, timestamp, body), secret: whsec,
+        **overrides
+      )
+    end
+
+    it "accepts a whsec_ secret" do
+      expect(verify).to be true
+    end
+
+    it "accepts a plain text secret, keyed with its own bytes" do
+      expect(verify(secret: key)).to be true
+    end
+
+    it "accepts when one of several signatures matches" do
+      expect(verify(signature: "v1,AAAA #{sign(key, timestamp, body)}")).to be true
+    end
+
+    it "rejects another secret, a changed body and another id" do
+      [{ secret: "outro" }, { payload: "#{body} " }, { id: "log_2" }].each do |override|
+        expect { verify(**override) }
+          .to raise_error(AbacatePay::Webhooks::SignatureError, /Invalid webhook signature/)
+      end
+    end
+
+    it "rejects a delivery older than the tolerance" do
+      old = (Time.now.to_i - 301).to_s
+
+      expect { verify(timestamp: old, signature: sign(key, old, body)) }
+        .to raise_error(AbacatePay::Webhooks::SignatureError, /outside the tolerance/)
+    end
+
+    it "rejects a timestamp that is not a number" do
+      expect { verify(timestamp: "agora") }
+        .to raise_error(AbacatePay::Webhooks::SignatureError, /Invalid webhook timestamp/)
+    end
+
+    it "rejects missing headers" do
+      %i[id timestamp signature].each do |header|
+        expect { verify(header => nil) }
+          .to raise_error(AbacatePay::Webhooks::SignatureError, /Missing webhook signature/)
+      end
+    end
+
+    # An empty HMAC key would let anyone sign.
+    it "rejects an empty secret" do
+      [nil, "", "whsec_"].each do |empty|
+        expect { verify(secret: empty, signature: sign("", timestamp, body)) }
+          .to raise_error(AbacatePay::Webhooks::SignatureError, /Missing webhook secret/)
+      end
+    end
+
+    it "parses the event in construct_standard_event" do
+      event = described_class.construct_standard_event(
+        payload: body, id: "log_1", timestamp: timestamp, signature: sign(key, timestamp, body), secret: whsec
+      )
+
+      expect(event.type).to eq("checkout.completed")
+      expect(event.data).to eq({ "id" => "chk-1" })
+      expect(event.created_at).to eq("2027-03-01T12:00:00.000Z")
+    end
+  end
 end

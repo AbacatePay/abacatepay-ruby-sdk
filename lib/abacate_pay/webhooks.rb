@@ -30,7 +30,58 @@ module AbacatePay
                  "CKZyV0KZ3JS8Votf9EAWWYdiDkMkpbMdPggfh1EqHlVkMiTady6jOR3hyzGEHrIz2Ret0xHKMbiqkr9HS1Jh" \
                  "NHDX9"
 
-    # Verifies the `X-Webhook-Signature` header: HMAC-SHA256 over the raw body,
+    # Prefix of a Standard Webhooks secret: what follows it is base64.
+    WHSEC_PREFIX = "whsec_"
+
+    # Maximum age (and clock skew) of a Standard Webhooks delivery, in seconds.
+    STANDARD_TOLERANCE = 300
+
+    # Verifies a Standard Webhooks delivery (https://www.standardwebhooks.com),
+    # the format of webhooks created from 2027-03-01 09:00 (Brasília).
+    #
+    # Unlike the legacy signature this one is keyed with your webhook secret, so
+    # it proves both origin and integrity: {verify_secret!} is not needed.
+    #
+    # @param payload [String] The raw request body
+    # @param id [String] The webhook-id header value
+    # @param timestamp [String] The webhook-timestamp header value (Unix seconds)
+    # @param signature [String] The webhook-signature header value (`v1,<base64>`,
+    #   space-separated when there are several)
+    # @param secret [String] The secret you configured on the webhook
+    # @return [true] if the signature is valid and recent
+    # @raise [SignatureError] if a header is missing, the signature does not
+    #   match or the timestamp is outside the tolerance
+    def self.verify_standard!(payload:, id:, timestamp:, signature:, secret:)
+      raise SignatureError, "Missing webhook signature" if [id, timestamp, signature].any? { |v| v.to_s.empty? }
+
+      key = standard_key(secret.to_s)
+      raise SignatureError, "Missing webhook secret" if key.empty?
+
+      seconds = Integer(timestamp.to_s, 10, exception: false)
+      raise SignatureError, "Invalid webhook timestamp" if seconds.nil?
+      if (Time.now.to_i - seconds).abs > STANDARD_TOLERANCE
+        raise SignatureError,
+              "Webhook timestamp outside the tolerance"
+      end
+
+      expected = "v1,#{base64_hmac(key, "#{id}.#{timestamp}.#{payload}")}"
+      return true if signature.to_s.split.any? { |candidate| secure_compare(expected, candidate) }
+
+      raise SignatureError, "Invalid webhook signature"
+    end
+
+    # Verifies a Standard Webhooks delivery and parses the body in one step.
+    #
+    # @see verify_standard!
+    # @return [Event] The verified, parsed event
+    # @raise [SignatureError] if the delivery is not authentic
+    # @raise [PayloadError] if the body is not a JSON object
+    def self.construct_standard_event(payload:, id:, timestamp:, signature:, secret:)
+      verify_standard!(payload: payload, id: id, timestamp: timestamp, signature: signature, secret: secret)
+      parse(payload)
+    end
+
+    # Verifies the `X-Webhook-Signature` header of a legacy delivery: HMAC-SHA256 over the raw body,
     # base64-encoded.
     #
     # @param payload [String] The raw request body
@@ -128,6 +179,18 @@ module AbacatePay
       [OpenSSL::HMAC.digest("SHA256", secret, payload)].pack("m0")
     end
     private_class_method :base64_hmac
+
+    # The HMAC key of a Standard Webhooks secret: base64 after `whsec_`,
+    # otherwise the bytes of the secret itself.
+    #
+    # @param secret [String] The webhook secret
+    # @return [String] The key, empty when there is none
+    def self.standard_key(secret)
+      return secret unless secret.start_with?(WHSEC_PREFIX)
+
+      secret.delete_prefix(WHSEC_PREFIX).tr("-_", "+/").unpack1("m")
+    end
+    private_class_method :standard_key
 
     # Constant-time comparison to prevent timing attacks.
     #
