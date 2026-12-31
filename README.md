@@ -180,7 +180,29 @@ Erros de rede e timeout são normalizados para `ApiError`, com a mensagem da API
 
 ## Webhooks
 
-Endpoints de webhook são públicos. A AbacatePay usa **dois mecanismos**, e a documentação orienta usar os dois: o `webhookSecret` na query autentica a origem, e a assinatura HMAC garante que o corpo não foi alterado. A chave HMAC é pública e global: ela sozinha não prova origem.
+Endpoints de webhook são públicos, então toda entrega precisa ser verificada. O formato depende de quando o webhook foi criado.
+
+### Webhooks criados a partir de 01/03/2027 (Standard Webhooks)
+
+A assinatura usa o secret do seu webhook, então ela sozinha prova a origem e a integridade. O nome do evento vem em `event.type` e o ID da entrega, no header `webhook-id`.
+
+</div>
+
+```ruby
+event = AbacatePay::Webhooks.construct_standard_event(
+  payload:   request.body.read,
+  id:        request.headers['webhook-id'],
+  timestamp: request.headers['webhook-timestamp'],
+  signature: request.headers['webhook-signature'],
+  secret:    ENV['ABACATEPAY_WEBHOOK_SECRET']
+)
+```
+
+<div align="center">
+
+### Webhooks criados antes de 01/03/2027
+
+A AbacatePay usa **dois mecanismos**, e a documentação orienta usar os dois: o `webhookSecret` na query autentica a origem, e a assinatura HMAC garante que o corpo não foi alterado. A chave HMAC é pública e global: ela sozinha não prova origem.
 
 </div>
 
