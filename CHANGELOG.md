@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-31
+
 ### Added
 
 - `Webhooks.verify_standard!` and `Webhooks.construct_standard_event` for
@@ -295,6 +297,7 @@ versions and will not change without a major bump.
 
 - Initial release
 
+[1.3.0]: https://github.com/AbacatePay/abacatepay-ruby-sdk/releases/tag/v1.3.0
 [1.2.2]: https://github.com/AbacatePay/abacatepay-ruby-sdk/releases/tag/v1.2.2
 [1.2.1]: https://github.com/AbacatePay/abacatepay-ruby-sdk/releases/tag/v1.2.1
 [1.1.0]: https://github.com/AbacatePay/abacatepay-ruby-sdk/releases/tag/v1.1.0
